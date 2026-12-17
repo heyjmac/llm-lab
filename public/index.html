@@ -1,0 +1,1322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Lab</title>
+<style>
+:root {
+  --bg: #eeeeee; --page: #ffffff; --ink: #000000de; --muted: #616161; --line: #e0e0e0;
+  --editor: #f7f7f7; --editor-line: #cfcfcf; --sel: #1976d2; --edit: #388e3c; --in: #307fc1; --out: #bf5b3d;
+  --pass: #2e7d32; --pass-bg: #e8f5e9; --fail: #c62828; --fail-bg: #ffebee; --warn-bg: #fff8e1; --cli: #7b1fa2; --cli-bg: #f3e5f5;
+  --mono: "SFMono-Regular", Menlo, Consolas, monospace;
+  --max-box: 360px;
+  --add-bg: #e6ffec; --add-ink: #1a7f37; --del-bg: #ffebe9; --del-ink: #cf222e; --hunk: #ddf4ff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111111; --page: #1b1b1b; --ink: #e8e8e8; --muted: #9e9e9e; --line: #333333;
+    --editor: #232323; --editor-line: #3a3a3a; --sel: #64b5f6; --edit: #81c784; --in: #64b5f6; --out: #ff8a65;
+    --pass: #81c784; --pass-bg: #1b3320; --fail: #ef9a9a; --fail-bg: #3b1d1d; --warn-bg: #3a3218; --cli: #ce93d8; --cli-bg: #34203a;
+    --add-bg: #12301b; --add-ink: #7ee2a0; --del-bg: #3a1618; --del-ink: #ff9a94; --hunk: #12263a;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; }
+button, select, input, textarea { font: inherit; color: inherit; }
+.i { width: 16px; height: 16px; flex: none; vertical-align: -3px; }
+.i.sm { width: 14px; height: 14px; vertical-align: -2px; }
+.bar { display: flex; align-items: center; gap: 2px; padding: 4px 12px; background: var(--page); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.bar button, .cellbar button { display: inline-flex; align-items: center; gap: 5px; background: none; border: 1px solid transparent; border-radius: 3px; padding: 4px 6px; cursor: pointer; color: var(--muted); }
+.bar button:hover, .cellbar button:hover { background: var(--bg); color: var(--ink); }
+.bar .sep { width: 1px; height: 18px; background: var(--line); margin: 0 6px; }
+.bar select { background: var(--page); border: 1px solid var(--line); border-radius: 3px; padding: 3px 4px; }
+.bar .nbsel { border-color: transparent; font-size: 15px; font-weight: 600; padding: 2px 2px; max-width: 220px; }
+.bar .nbsel:hover { border-color: var(--line); }
+.bar .push { margin-left: auto; }
+.bar button.on { background: var(--bg); color: var(--ink); }
+.wrap { flex: 1; display: flex; min-height: 0; }
+.scroll { flex: 1; overflow-y: auto; }
+.notebook { max-width: 1100px; margin: 16px auto 40vh; background: var(--page); box-shadow: 0 0 12px 1px rgba(87,87,87,.2); padding: 14px 0; min-height: 300px; }
+.cell { display: grid; grid-template-columns: 88px 1fr; padding: 5px 14px 5px 0; border-left: 5px solid transparent; position: relative; }
+.cell.sel { border-left-color: var(--sel); background: color-mix(in srgb, var(--sel) 4%, transparent); }
+.cell.sel.editing { border-left-color: var(--edit); }
+.cell.flash { animation: flash 1.6s ease-out; }
+@keyframes flash { from { background: var(--cli-bg); } to { background: transparent; } }
+.prompt { font-family: var(--mono); font-size: 12px; text-align: right; padding: 7px 8px 0 0; color: var(--in); white-space: nowrap; }
+.prompt.out { color: var(--out); padding-top: 4px; }
+.cellbar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-bottom: 3px; }
+.cellbar input, .cellbar select { background: var(--page); border: 1px solid var(--line); border-radius: 3px; padding: 2px 5px; font-size: 12px; }
+.cellbar .title { border-color: transparent; font-weight: 600; min-width: 80px; width: 200px; }
+.cellbar .title:hover, .cellbar .title:focus { border-color: var(--line); }
+.cellbar .model { width: 170px; font-family: var(--mono); }
+.cellbar .spacer { flex: 1; }
+.cellbar .tools { opacity: .35; transition: opacity .1s; display: flex; gap: 0; }
+.cell:hover .tools, .cell.sel .tools { opacity: 1; }
+.tag { font-size: 10px; text-transform: uppercase; letter-spacing: .5px; padding: 1px 6px; border-radius: 3px; background: var(--bg); color: var(--muted); font-weight: 600; }
+.tag.judge { background: var(--warn-bg); }
+.tag.cli { background: var(--cli-bg); color: var(--cli); }
+.field { margin-top: 3px; }
+.field label { display: block; font-size: 11px; color: var(--muted); margin: 0 0 1px 2px; }
+textarea { display: block; width: 100%; resize: vertical; background: var(--editor); border: 1px solid var(--editor-line); border-radius: 2px; padding: 6px 8px; font: 13px/1.45 var(--mono); outline: none; overflow-y: auto; min-height: 32px; max-height: var(--max-box); }
+textarea:focus { border-color: var(--edit); }
+.row2 { display: flex; gap: 8px; } .row2 > * { flex: 1; }
+.row2 input { width: 100%; background: var(--editor); border: 1px solid var(--editor-line); border-radius: 2px; padding: 5px 8px; font: 12px var(--mono); }
+.output { grid-column: 2; }
+.outtext { white-space: pre-wrap; word-break: break-word; font: 13px/1.45 var(--mono); padding: 4px 0 2px 2px; max-height: var(--max-box); overflow: auto; resize: vertical; }
+.outtext.err { background: var(--fail-bg); color: var(--fail); padding: 6px 8px; }
+.stats { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 11px; color: var(--muted); padding: 3px 2px 2px; border-top: 1px dashed var(--line); margin-top: 4px; }
+.stats b { color: var(--ink); font-weight: 600; }
+.stats button { font-size: 11px; padding: 1px 8px; border: 1px solid var(--line); background: var(--page); border-radius: 3px; cursor: pointer; }
+.stats .saved { color: var(--pass); display: inline-flex; align-items: center; gap: 4px; }
+.stats button { display: inline-flex; align-items: center; gap: 4px; }
+.addbar .btn { display: inline-flex; align-items: center; gap: 4px; }
+.tag.variant { background: var(--hunk); color: var(--sel); text-transform: none; }
+.basepick { display: inline-flex; align-items: center; gap: 2px; }
+label.check.inline { margin: 0 0 0 4px; font-size: 11px; }
+label.runs { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); }
+label.runs input { width: 42px; padding: 1px 4px; font-size: 11px; }
+.runtabs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.runtabs button { background: none; border: 1px solid transparent; border-bottom: 0; border-radius: 4px 4px 0 0; padding: 4px 10px; font-size: 12px; cursor: pointer; color: var(--muted); margin-bottom: -1px; }
+.runtabs button:hover { color: var(--ink); }
+.runtabs button.on { background: var(--page); border-color: var(--line); color: var(--ink); font-weight: 600; }
+.runtabs button.bad { color: var(--fail); }
+.runtabs .runsum { margin-left: auto; font-size: 11px; padding: 0 4px; }
+details.thinking { border-left: 3px solid var(--muted); background: var(--bg); border-radius: 2px; margin: 2px 0 6px; padding: 2px 8px; font-size: 12px; }
+details.thinking summary { cursor: pointer; display: flex; align-items: center; gap: 5px; color: var(--muted); padding: 2px 0; }
+.thinktext { white-space: pre-wrap; font: 12px/1.5 var(--mono); color: var(--muted); max-height: var(--max-box); overflow: auto; resize: vertical; padding: 4px 0 6px; }
+.segtext { padding: 4px 2px; max-height: var(--max-box); overflow: auto; }
+.lv-text.tail { max-height: 160px; font-size: 11px; color: var(--muted); border-top: 1px dashed var(--line); margin-top: 4px; }
+.lv-meta { margin-bottom: 4px; }
+.segtext + .htmlout, .htmlout + .segtext, .htmlout + .htmlout { margin-top: 6px; }
+.bigsegs { overflow: auto; max-height: calc(92vh - 52px); }
+.bigsegs .htmlout { height: 70vh; }
+.htmlout { height: 160px; min-height: 60px; resize: vertical; overflow: hidden; border: 1px solid var(--line); border-radius: 3px; background: #fff; margin-top: 2px; }
+.htmlout iframe { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
+.htmlout.fill { height: calc(90vh - 52px); resize: none; border: 0; border-radius: 0; }
+dialog.wide { width: min(1400px, calc(100vw - 32px)); max-height: 92vh; overflow: hidden; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+.seg button { border: 0 !important; border-radius: 0 !important; }
+.seg button.on { background: var(--bg) !important; color: var(--ink); font-weight: 600; }
+.basepick select { border: none; background: none; color: inherit; font: inherit; padding: 0; cursor: pointer; }
+.basepick a { display: inline-flex; color: inherit; }
+button.namechip { font-family: var(--mono); text-transform: none; border: 1px dashed transparent; cursor: pointer; }
+button.namechip:hover { border-color: var(--muted); }
+button.namechip.named { color: var(--ink); background: var(--editor); }
+.tag.stale { background: var(--warn-bg); color: var(--err, #8a5a00); text-transform: none; }
+label.check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin: 6px 0 2px; cursor: pointer; }
+table.judge td.num { font-family: var(--mono); white-space: nowrap; }
+table.judge tr.foot td { background: var(--bg); font-size: 11px; color: var(--muted); }
+.goal { margin: 0 14px 10px 93px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: 12px; }
+.goal .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.goal .txt { font-weight: 600; font-size: 13px; }
+.goal .pill { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 9px; }
+.goal .pill.met { background: var(--pass-bg); color: var(--pass); } .goal .pill.unmet { background: var(--fail-bg); color: var(--fail); }
+.goal .chk { display: inline-flex; align-items: center; gap: 3px; } .goal .chk.ok { color: var(--pass); } .goal .chk.bad { color: var(--fail); }
+.goal ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); } .goal li { margin: 2px 0; } .goal code { font-family: var(--mono); font-size: 11px; }
+.goal button { font-size: 11px; }
+.grid { display: grid; grid-template-columns: 120px 1fr; gap: 8px 10px; align-items: center; }
+.grid input, .grid select, .grid textarea { background: var(--editor); border: 1px solid var(--editor-line); border-radius: 3px; padding: 5px 8px; font: 12px var(--mono); }
+@media (max-width: 760px) { .goal { margin: 0 12px 10px; } .grid { grid-template-columns: 1fr; } }
+a.tag.trace { text-decoration: none; display: inline-flex; align-items: center; gap: 3px; text-transform: none; color: var(--sel); }
+.vrow { border: 1px solid var(--line); border-radius: 4px; margin-top: 4px; overflow: hidden; }
+.vhead { display: flex; align-items: center; gap: 6px; padding: 3px 8px; background: var(--bg); font-size: 11px; cursor: default; }
+.vhead .role { font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
+.vhead .st { font-size: 10px; padding: 0 6px; border-radius: 8px; }
+.st.added { background: var(--add-bg); color: var(--add-ink); } .st.removed { background: var(--del-bg); color: var(--del-ink); }
+.st.modified { background: var(--hunk); color: var(--sel); } .st.unchanged { color: var(--muted); }
+.vhead .spacer { flex: 1; }
+.vhead button { display: inline-flex; background: none; border: 0; padding: 2px 4px; color: var(--muted); cursor: pointer; border-radius: 3px; }
+.vhead button:hover { color: var(--ink); background: var(--page); }
+.diff { font: 12px/1.5 var(--mono); max-height: var(--max-box); overflow: auto; resize: vertical; }
+.diff table { border-collapse: collapse; width: 100%; }
+.diff td { padding: 0 8px; white-space: pre-wrap; word-break: break-word; vertical-align: top; }
+.diff td.n { width: 1%; min-width: 34px; text-align: right; color: var(--muted); user-select: none; white-space: nowrap; padding: 0 6px; }
+.diff tr.add td { background: var(--add-bg); } .diff tr.add td.t::before { content: "+ "; color: var(--add-ink); }
+.diff tr.del td { background: var(--del-bg); } .diff tr.del td.t::before { content: "- "; color: var(--del-ink); }
+.diff tr.ctx td.t::before { content: "  "; }
+.diff tr.gap td { background: var(--hunk); color: var(--sel); cursor: pointer; padding: 1px 8px; }
+.diff tr.gap:hover td { filter: brightness(.97); }
+.vrow .plain { white-space: pre-wrap; font: 12px/1.5 var(--mono); padding: 4px 8px; max-height: var(--max-box); overflow: auto; resize: vertical; }
+.vnote { font-size: 11px; color: var(--muted); margin: 2px 0; display: flex; gap: 10px; flex-wrap: wrap; }
+.vnote b { color: var(--ink); }
+.spans { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+.spans td, .spans th { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; }
+.spans tr { cursor: pointer; } .spans tr.on td { background: var(--hunk); }
+.form { display: flex; gap: 8px; align-items: center; }
+.form input { flex: 1; background: var(--editor); border: 1px solid var(--editor-line); border-radius: 3px; padding: 6px 8px; font: 12px var(--mono); }
+.form select { background: var(--page); border: 1px solid var(--line); border-radius: 3px; padding: 5px; }
+.err { color: var(--fail); background: var(--fail-bg); padding: 6px 8px; border-radius: 3px; margin-top: 8px; white-space: pre-wrap; }
+.msgs { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+.msg { border-left: 3px solid var(--role); border-radius: 2px; padding-left: 6px; position: relative; --role: var(--in); }
+.msg.role-system { --role: var(--muted); } .msg.role-assistant { --role: var(--out); }
+.msghead { display: flex; align-items: center; gap: 4px; height: 22px; }
+.msghead .pos { font: 11px var(--mono); color: var(--muted); min-width: 12px; }
+.msghead select { border: none; background: none; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: var(--role); padding: 0; cursor: pointer; }
+.msghead .spacer { flex: 1; }
+.grip { color: var(--muted); cursor: grab; display: inline-flex; padding: 2px 0; }
+.grip:active { cursor: grabbing; }
+.mtools { display: flex; opacity: 0; transition: opacity .1s; }
+.msg:hover .mtools, .msg:focus-within .mtools { opacity: 1; }
+.mtools button { display: inline-flex; background: none; border: 0; padding: 2px 4px; color: var(--muted); cursor: pointer; border-radius: 3px; }
+.mtools button:hover { color: var(--ink); background: var(--bg); }
+.msg.dragging { opacity: .4; }
+.msg.drop-before::before, .msg.drop-after::after { content: ""; position: absolute; left: -3px; right: 0; height: 2px; background: var(--sel); }
+.msg.drop-before::before { top: -3px; } .msg.drop-after::after { bottom: -3px; }
+.msgadd { display: flex; align-items: center; gap: 2px; margin-top: 4px; }
+.msgadd button { display: inline-flex; align-items: center; gap: 3px; background: none; border: 1px solid transparent; border-radius: 3px; padding: 2px 6px; color: var(--muted); cursor: pointer; font-size: 12px; }
+.msgadd button:hover { background: var(--bg); color: var(--ink); }
+.msgadd .hint { margin-left: 8px; font-size: 11px; color: var(--fail); }
+dialog pre.role-system { border-left: 3px solid var(--muted); } dialog pre.role-user { border-left: 3px solid var(--in); } dialog pre.role-assistant { border-left: 3px solid var(--out); }
+.running { color: var(--muted); font-style: italic; padding: 4px 2px; }
+.running::after { content: "…"; animation: dots 1s steps(3) infinite; }
+.md { padding: 2px 4px; cursor: text; min-height: 22px; }
+.md h1, .md h2, .md h3 { margin: 6px 0; } .md p { margin: 4px 0; } .md code { font-family: var(--mono); background: var(--editor); padding: 0 3px; }
+.md:empty::before { content: "Double-click to write markdown"; color: var(--muted); }
+table.judge { border-collapse: collapse; margin: 4px 0; font-size: 12px; width: 100%; }
+table.judge td, table.judge th { border: 1px solid var(--line); padding: 3px 7px; text-align: left; vertical-align: top; }
+table.judge th { background: var(--bg); font-weight: 600; }
+.lbl { font-weight: 700; padding: 1px 7px; border-radius: 9px; font-size: 11px; background: var(--bg); }
+.lbl.good { background: var(--pass-bg); color: var(--pass); } .lbl.bad { background: var(--fail-bg); color: var(--fail); }
+aside { width: 340px; background: var(--page); border-left: 1px solid var(--line); overflow-y: auto; display: none; }
+aside.open { display: block; }
+aside h2 { font-size: 13px; margin: 0; padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: var(--page); }
+.run { padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.run:hover { background: var(--bg); }
+.run .t { display: flex; justify-content: space-between; font-weight: 600; } .run .m { font-size: 11px; color: var(--muted); }
+.statusbar { display: flex; gap: 16px; padding: 3px 12px; font-size: 11px; color: var(--muted); background: var(--page); border-top: 1px solid var(--line); }
+.statusbar .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--fail); margin-right: 5px; vertical-align: middle; }
+.statusbar .dot.on { background: var(--pass); }
+dialog { border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: var(--ink); width: min(900px, calc(100vw - 32px)); max-height: 85vh; padding: 0; }
+dialog::backdrop { background: rgba(0,0,0,.35); }
+dialog header { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--page); }
+dialog header .grow { flex: 1; font-weight: 600; }
+dialog .body { padding: 10px 14px; }
+dialog pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 var(--mono); background: var(--editor); padding: 8px; border-radius: 3px; margin: 2px 0 10px; }
+dialog h4 { margin: 8px 0 2px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+.btn { border: 1px solid var(--line); background: var(--page); border-radius: 3px; padding: 4px 10px; cursor: pointer; }
+.btn.primary { background: var(--sel); border-color: var(--sel); color: #fff; }
+.addbar { display: flex; justify-content: center; gap: 8px; padding: 10px; opacity: .6; } .addbar:hover { opacity: 1; }
+@keyframes dots { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@media (max-width: 760px) { .cell { grid-template-columns: 44px 1fr; } .prompt { font-size: 10px; } aside.open { position: fixed; inset: 0 0 0 auto; width: 100%; z-index: 5; } .notebook { margin: 8px 0 40vh; } }
+</style>
+</head>
+<body>
+<!--ICONS-->
+<nav class="bar">
+  <select id="nbsel" class="nbsel" aria-label="Notebook"></select>
+  <button id="newnb" title="New notebook" aria-label="New notebook"><svg class="i"><use href="#i-file-plus"/></svg></button>
+  <button id="delnb" title="Delete notebook" aria-label="Delete notebook"><svg class="i"><use href="#i-folder-x"/></svg></button>
+  <span class="sep"></span>
+  <button id="tb-add" title="Insert cell below (B)" aria-label="Insert cell"><svg class="i"><use href="#i-plus"/></svg></button>
+  <button id="tb-up" title="Move cell up" aria-label="Move up"><svg class="i"><use href="#i-arrow-up"/></svg></button>
+  <button id="tb-down" title="Move cell down" aria-label="Move down"><svg class="i"><use href="#i-arrow-down"/></svg></button>
+  <span class="sep"></span>
+  <button id="tb-run" title="Run cell (Shift+Enter)" aria-label="Run"><svg class="i"><use href="#i-play"/></svg></button>
+  <button id="tb-runall" title="Run all cells" aria-label="Run all"><svg class="i"><use href="#i-fast-forward"/></svg></button>
+  <button id="tb-save" title="Save run (⌘S)" aria-label="Save run"><svg class="i"><use href="#i-save"/></svg></button>
+  <button id="tb-clearall" title="Clear all outputs (saved runs are kept)" aria-label="Clear all outputs"><svg class="i"><use href="#i-list-x"/></svg></button>
+  <span class="sep"></span>
+  <select id="celltype" title="Cell type" aria-label="Cell type"><option value="llm">LLM</option><option value="judge">Judge</option><option value="markdown">Markdown</option><option value="variant">Variant</option></select>
+  <span class="sep"></span>
+  <button id="tb-import" title="Import an LLM span from a warehouse trace" aria-label="Import trace"><svg class="i"><use href="#i-cloud-download"/></svg></button>
+  <button id="tb-hist" class="push" title="Saved runs" aria-label="Saved runs"><svg class="i"><use href="#i-history"/></svg></button>
+</nav>
+<div class="wrap">
+  <div class="scroll"><div class="notebook"><div class="goal" id="goal"></div><div id="nb"></div></div></div>
+  <aside id="hist"><h2><span id="histTitle">Saved runs</span><span><label style="font-weight:400;font-size:11px"><input type="checkbox" id="histSel"> selected cell only</label></span></h2><div id="histList"></div></aside>
+</div>
+<div class="statusbar">
+  <span><span class="dot" id="conn"></span><span id="connText">connecting</span></span>
+  <span id="activity"></span>
+  <span style="margin-left:auto" id="totals"></span>
+</div>
+<dialog id="runDlg"></dialog>
+<dialog id="importDlg"></dialog>
+<dialog id="goalDlg"></dialog>
+<dialog id="htmlDlg" class="wide"></dialog>
+<datalist id="models"></datalist>
+
+<script>
+const ME = "ui-" + Math.random().toString(36).slice(2, 8);
+const S = { nb: null, sel: null, editing: null, models: [], els: new Map(), es: null,
+  outDiff: new Set(), vEdit: new Set(), vExpand: new Set(), vEditors: new Map(), thinkOpen: new Set(), liveTab: new Map() };
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const GOOD = /^(pass|yes|good|correct|true|ok|relevant|safe|positive)$/i, BAD = /^(fail|no|bad|incorrect|false|wrong|irrelevant|unsafe|negative)$/i;
+const lblClass = (l) => GOOD.test(l) ? "good" : BAD.test(l) ? "bad" : "";
+
+async function api(method, url, body, { quiet } = {}) {
+  const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify({ origin: ME, ...body }) : undefined });
+  const data = await res.json();
+  if (!res.ok) { if (!quiet) alert(data.error); throw new Error(data.error); }
+  return data;
+}
+const nbUrl = () => `/api/nb/${encodeURIComponent(S.nb.name)}`;
+
+// ---------- boot / sync ----------
+
+async function boot() {
+  const meta = await api("GET", "/api/meta");
+  S.models = meta.models;
+  $("#models").innerHTML = meta.models.map((m) => `<option value="${esc(m)}">`).join("");
+  const want = decodeURIComponent(location.hash.slice(1)) || meta.notebooks[0]?.name;
+  $("#nbsel").innerHTML = meta.notebooks.map((n) => `<option ${n.name === want ? "selected" : ""}>${esc(n.name)}</option>`).join("");
+  await openNb(want);
+}
+
+async function openNb(name) {
+  location.hash = name;
+  S.els.clear(); $("#nb").innerHTML = ""; S.sel = null;
+  S.nb = await api("GET", `/api/nb/${encodeURIComponent(name)}`);
+  render();
+  S.es?.close();
+  S.es = new EventSource(`/api/events?nb=${encodeURIComponent(name)}`);
+  S.es.onopen = () => { $("#conn").classList.add("on"); $("#connText").textContent = "live"; };
+  S.es.onerror = () => { $("#conn").classList.remove("on"); $("#connText").textContent = "disconnected (is the server running?)"; };
+  S.es.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.deleted) return onNbDeleted(msg.deleted);
+    if (msg.partial) {
+      const c = cellById(msg.partial.cell);
+      if (c && c.status === "running") { c.live = { samples: msg.partial.samples }; renderLive(S.els.get(c.id), c); }
+      return;
+    }
+    const { notebook, origin, changed } = msg;
+    S.nb = notebook;
+    render();
+    if (origin !== ME) {
+      const who = origin === "cli" ? "Claude (CLI)" : "another tab";
+      for (const id of changed) {
+        const el = S.els.get(id);
+        if (el) { el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
+      }
+      $("#activity").innerHTML = `<span class="tag cli">${esc(who)}</span> changed ${changed.map(esc).join(", ")} · ${new Date().toLocaleTimeString()}`;
+      if (origin === "cli" && changed[0] && S.els.get(changed[0])) {
+        const cell = notebook.cells.find((c) => c.id === changed[0]);
+        if (cell?.status === "running" || !isVisible(S.els.get(changed[0]))) S.els.get(changed[0]).scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+    }
+    if ($("#hist").classList.contains("open")) loadHistory();
+  };
+}
+
+function isVisible(el) { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }
+
+$("#nbsel").onchange = (e) => openNb(e.target.value);
+window.addEventListener("hashchange", () => {
+  const name = decodeURIComponent(location.hash.slice(1));
+  if (name && name !== S.nb?.name) { $("#nbsel").value = name; openNb(name); }
+});
+$("#newnb").onclick = async () => {
+  const name = prompt("Notebook name");
+  if (!name) return;
+  const nb = await api("POST", "/api/notebooks", { name });
+  $("#nbsel").insertAdjacentHTML("afterbegin", `<option>${esc(nb.name)}</option>`);
+  $("#nbsel").value = nb.name;
+  openNb(nb.name);
+};
+
+// ---------- render ----------
+
+function render() {
+  const root = $("#nb");
+  const ids = new Set(S.nb.cells.map((c) => c.id));
+  for (const [id, el] of S.els) if (!ids.has(id)) { el.remove(); S.els.delete(id); }
+  let prev = null;
+  for (const c of S.nb.cells) {
+    let el = S.els.get(c.id);
+    if (!el || el.dataset.type !== c.type) { el?.remove(); el = buildCell(c); S.els.set(c.id, el); }
+    const want = prev ? prev.nextSibling : root.firstChild;
+    if (el !== want) root.insertBefore(el, want);
+    updateCell(el, c);
+    prev = el;
+  }
+  if (!root.querySelector(".addbar")) root.insertAdjacentHTML("beforeend", `<div class="addbar">${[["llm", "LLM"], ["judge", "Judge"], ["markdown", "Markdown"]].map(([t, l]) =>
+    `<button class="btn" data-add="${t}"><svg class="i sm"><use href="#i-plus"/></svg> ${l}</button>`).join("")}</div>`);
+  root.appendChild(root.querySelector(".addbar"));
+  if (!S.sel || !ids.has(S.sel)) select(S.nb.cells[0]?.id, false);
+  const t = S.nb.cells.reduce((a, c) => { const st = c.lastRun?.stats; if (st) { a.tin += st.tokensIn || 0; a.tout += st.tokensOut || 0; a.cost += st.costUsd || 0; } return a; }, { tin: 0, tout: 0, cost: 0 });
+  $("#totals").textContent = `${S.nb.cells.length} cells · last outputs ${t.tin}→${t.tout} tok · $${t.cost.toFixed(4)}`;
+  refreshGoal();
+  syncCellType();
+}
+
+// ---------- goal ----------
+
+let goalTimer;
+function refreshGoal() {
+  clearTimeout(goalTimer);
+  goalTimer = setTimeout(async () => {
+    const st = await api("GET", `${nbUrl()}/status`, null, { quiet: true }).catch(() => null);
+    if (st) renderGoal(st);
+  }, 250);
+}
+
+function renderGoal(st) {
+  const box = $("#goal");
+  const ico = (n) => `<svg class="i sm"><use href="#i-${n}"/></svg>`;
+  const next = st.next.length
+    ? `<details ${S.goalOpen ? "open" : ""}><summary>next steps (${st.next.length})</summary><ul>${st.next.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : "";
+  if (!st.goal) {
+    box.innerHTML = `<div class="row"><span class="muted">No goal yet. A goal tells you, or an agent, when to stop iterating.</span><button class="btn" id="goalEdit">Set goal</button></div>${next}`;
+  } else {
+    const pill = st.met === true ? `<span class="pill met">met</span>` : st.met === false ? `<span class="pill unmet">not met</span>` : "";
+    const checks = st.checks.map((ch) => `<span class="chk ${ch.ok ? "ok" : "bad"}">${ico(ch.ok ? "check" : "x")}${esc(ch.check)}${ch.value != null ? ` <span class="muted">(${typeof ch.value === "number" ? +ch.value.toFixed(4) : esc(ch.value)})</span>` : ""}</span>`).join("");
+    box.innerHTML = `<div class="row"><span class="muted">Goal</span><span class="txt">${esc(st.goal.text)}</span>${pill}${st.judge ? `<span class="muted">judged by ${esc(st.judge)}</span>` : ""}<span style="margin-left:auto"></span><button class="btn" id="goalEdit">Edit</button></div>
+      ${checks ? `<div class="row" style="margin-top:4px">${checks}</div>` : ""}${next}`;
+  }
+  box.querySelector("details")?.addEventListener("toggle", (e) => { S.goalOpen = e.target.open; });
+  box.querySelector("#goalEdit").onclick = () => editGoal(st);
+}
+
+function editGoal(st) {
+  const g = st.goal ?? {};
+  const judges = S.nb.cells.filter((c) => c.type === "judge");
+  const dlg = $("#goalDlg");
+  dlg.innerHTML = `<header><span class="grow">Notebook goal</span><button class="btn" id="gClear">Clear</button><button class="btn primary" id="gSave">Save</button><button class="btn" id="gClose">Close</button></header>
+    <div class="body"><div class="grid">
+      <label for="gText">What good looks like</label><textarea id="gText" rows="2" placeholder="Triage JSON is valid and the priority is right on every ticket, under $0.005 per answer">${esc(g.text ?? "")}</textarea>
+      <label for="gJudge">Measured by</label><select id="gJudge"><option value="">latest judge run</option>${judges.map((j) => `<option value="${esc(j.id)}" ${g.judge === j.id ? "selected" : ""}>${esc(j.name ?? j.id)}${j.title ? ` · ${esc(j.title)}` : ""}</option>`).join("")}</select>
+      <label for="gPass">Pass rate ≥</label><input id="gPass" type="number" min="0" max="1" step="0.05" placeholder="1 = every judged answer passes" value="${g.passRate ?? ""}">
+      <label for="gCost">Avg cost ≤ (USD)</label><input id="gCost" type="number" min="0" step="0.0001" placeholder="optional" value="${g.maxCostUsd ?? ""}">
+      <label for="gLat">Avg latency ≤ (ms)</label><input id="gLat" type="number" min="0" step="100" placeholder="optional" value="${g.maxLatencyMs ?? ""}">
+    </div><p class="muted" style="font-size:11px;margin:10px 0 0">Cost and latency are the judged answers' own numbers, averaged over the judge's last run.</p></div>`;
+  dlg.showModal();
+  const v = (id) => dlg.querySelector(id).value.trim();
+  dlg.querySelector("#gClose").onclick = () => dlg.close();
+  dlg.querySelector("#gClear").onclick = async () => { await api("PATCH", nbUrl(), { goal: null }); dlg.close(); };
+  dlg.querySelector("#gSave").onclick = async () => {
+    if (!v("#gText")) return alert("Describe the goal first.");
+    await api("PATCH", nbUrl(), { goal: { text: v("#gText"), judge: v("#gJudge") || undefined, passRate: v("#gPass"), maxCostUsd: v("#gCost"), maxLatencyMs: v("#gLat") } });
+    dlg.close();
+  };
+}
+
+function syncCellType() {
+  const c = S.nb?.cells.find((x) => x.id === S.sel);
+  if (c) $("#celltype").value = c.type;
+}
+
+const field = (name, label, ph) => `<div class="field"><label>${label}</label><textarea data-f="${name}" rows="1" spellcheck="false" placeholder="${esc(ph)}"></textarea></div>`;
+
+function buildCell(c) {
+  const el = document.createElement("div");
+  el.className = "cell"; el.dataset.id = c.id; el.dataset.type = c.type;
+  const tools = `<span class="tools">
+      <button data-act="run" title="Run (Shift+Enter)" aria-label="Run"><svg class="i sm"><use href="#i-play"/></svg></button>
+      ${c.type === "llm" || c.type === "variant" ? `<button data-act="variant" title="New variant of this cell" aria-label="New variant"><svg class="i sm"><use href="#i-git-compare"/></svg></button>` : ""}
+      ${c.type === "variant" ? `<button data-act="reset" title="Reset to base" aria-label="Reset to base"><svg class="i sm"><use href="#i-rotate-ccw"/></svg></button>` : ""}
+      ${c.type !== "markdown" ? `<button data-act="clear" title="Clear output" aria-label="Clear output"><svg class="i sm"><use href="#i-eraser"/></svg></button>` : ""}
+      <button data-act="hist" title="This cell's saved runs" aria-label="Saved runs"><svg class="i sm"><use href="#i-history"/></svg></button>
+      <button data-act="up" title="Move up" aria-label="Move up"><svg class="i sm"><use href="#i-arrow-up"/></svg></button>
+      <button data-act="down" title="Move down" aria-label="Move down"><svg class="i sm"><use href="#i-arrow-down"/></svg></button>
+      <button data-act="del" title="Delete" aria-label="Delete"><svg class="i sm"><use href="#i-trash-2"/></svg></button></span>`;
+  if (c.type === "markdown") {
+    el.innerHTML = `<div class="prompt"></div><div>
+      <div class="cellbar"><span class="tag">markdown</span><button class="tag namechip" data-act="rename" title="Rename. Names work in {{cell:…}}, judge targets and the CLI."></button><span class="spacer"></span>${tools}</div>
+      <div class="md"></div><textarea data-f="source" rows="1" style="display:none" spellcheck="false"></textarea></div>`;
+  } else {
+    const judge = c.type === "judge";
+    el.innerHTML = `<div class="prompt in"></div><div>
+      <div class="cellbar">
+        <span class="tag ${c.type}">${c.type}</span>
+        <button class="tag namechip" data-act="rename" title="Rename. Names work in {{cell:…}}, judge targets and the CLI."></button>
+        <span class="vbase"></span><span class="tracechip"></span>
+        <input class="title" data-f="title" placeholder="untitled">
+        <input class="model" data-f="model" list="models" spellcheck="false" title="Model: claude-… or openai:…">
+        <select data-f="effort" title="Effort"><option value="">effort: default</option><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select>
+        ${c.type === "judge" ? "" : `<label class="check inline" title="Return the model's reasoning summary with the answer"><input type="checkbox" data-f="thinking"><svg class="i sm"><use href="#i-brain"/></svg> thinking</label>
+        <label class="runs" title="Parallel runs per click (default 1). Each run gets its own tab.">×<input type="number" min="1" max="10" step="1" data-f="runs" placeholder="1" aria-label="Parallel runs"></label>`}
+        <span class="spacer"></span>${tools}
+      </div>
+      ${judge
+        ? `<div class="row2"><div class="field"><label>labels (comma-separated)</label><input data-f="labels" spellcheck="false"></div>
+           <div class="field"><label>judge cells (blank = every LLM cell)</label><input data-f="targets" spellcheck="false" placeholder="c1, triage"></div></div>
+           <label class="check"><input type="checkbox" data-f="showStats"> show cost &amp; latency of each judged answer</label>
+           ${field("prompt", "rubric", "What makes an output pass? {{cell:c1}} pulls in another cell's output.")}`
+        : `${c.type === "variant" ? `<div class="vnote"></div><div class="vmsgs"></div>` : `<div class="msgs"></div>`}
+           <div class="msgadd">${["system", "user", "assistant"].map((r) =>
+             `<button data-addmsg="${r}"><svg class="i sm"><use href="#i-plus"/></svg> ${r}</button>`).join("")}<span class="hint"></span></div>`}
+    </div><div class="prompt out"></div><div class="output"></div>`;
+  }
+  el.addEventListener("mousedown", () => select(c.id, false));
+  el.addEventListener("click", (e) => {
+    const add = e.target.closest("[data-addmsg]")?.dataset.addmsg;
+    if (add) return addMsg(c.id, add);
+    const mact = e.target.closest("[data-mact]");
+    if (mact) return msgAct(c.id, mact.closest(".msg").dataset.mid, mact.dataset.mact);
+    const actEl = e.target.closest("[data-act]");
+    if (actEl) doAct(actEl.dataset.act, c.id, actEl);
+  });
+  if (c.type === "llm") wireDrag(el, c.id);
+  if (c.type === "variant") wireVariant(el, c.id);
+  el.querySelectorAll("[data-f]").forEach((inp) => {
+    inp.addEventListener("input", () => { autosize(inp); queueEdit(c.id, inp.dataset.f, inp); });
+    inp.addEventListener("change", () => queueEdit(c.id, inp.dataset.f, inp, 0));
+    inp.addEventListener("focus", () => { S.editing = c.id; el.classList.add("editing"); });
+    inp.addEventListener("blur", () => { S.editing = null; el.classList.remove("editing"); if (inp.dataset.f === "source") { inp.style.display = "none"; el.querySelector(".md").style.display = ""; } });
+  });
+  if (c.type === "markdown") el.querySelector(".md").addEventListener("dblclick", () => editMd(el));
+  return el;
+}
+
+function editMd(el) {
+  const ta = el.querySelector("textarea"), md = el.querySelector(".md");
+  md.style.display = "none"; ta.style.display = ""; autosize(ta); ta.focus();
+}
+
+function setVal(inp, v) {
+  if (inp.type === "checkbox") { inp.checked = !!v; return; }
+  if (document.activeElement === inp) return; // never clobber what the user is typing
+  const s = Array.isArray(v) ? v.join(", ") : v ?? "";
+  if (inp.value !== String(s)) { inp.value = s; autosize(inp); }
+}
+
+function updateCell(el, c) {
+  el.classList.toggle("sel", c.id === S.sel);
+  el.querySelectorAll("[data-f]").forEach((inp) => setVal(inp, c[inp.dataset.f]));
+  const chip = el.querySelector(".namechip");
+  if (chip) { chip.textContent = c.name ?? c.id; chip.classList.toggle("named", !!c.name); chip.title = `${c.name ? `${c.name} · id ${c.id}. ` : ""}Rename. Names work in {{cell:…}}, judge targets and the CLI.`; }
+  if (c.type === "markdown") { el.querySelector(".md").innerHTML = mdRender(c.source); return; }
+  if (c.type === "llm") renderMsgs(el, c);
+  if (c.type === "variant") renderVariant(el, c);
+  if (c.type !== "judge") renderChips(el, c);
+  const n = c.status === "running" ? "*" : c.execCount ?? " ";
+  el.querySelector(".prompt.in").textContent = `In [${n}]:`;
+  const outP = el.querySelector(".prompt.out"), out = el.querySelector(".output");
+  const r = c.lastRun;
+  if (c.status === "running") { outP.textContent = ""; renderLive(el, c); return; }
+  if (!r) { outP.textContent = ""; out.innerHTML = ""; return; }
+  outP.textContent = `Out[${c.execCount ?? " "}]:`;
+  const baseOut = c.type === "variant" ? cellById(c.base)?.lastRun : null;
+  const showDiff = c.type === "variant" && S.outDiff.has(c.id) && baseOut?.output != null && r.output != null;
+  const key = JSON.stringify([r.ranAt, r.savedId, r.note, showDiff, baseOut?.ranAt, c.showStats, c.stale, c.view, c.thinking, r.active, S.nb.cells.map((x) => x.name)]);
+  if (out.dataset.key === key) return;
+  out.dataset.key = key;
+  let body, viewBtns = "";
+  if (r.error) body = `<div class="outtext err">${esc(r.error)}</div>`;
+  else if (c.type === "judge") {
+    const counts = Object.entries(r.counts ?? {}).map(([k, v]) => `<span class="lbl ${lblClass(k)}">${esc(k)} ${v}</span>`).join(" ");
+    const js = r.judgments ?? [];
+    const sc = !!c.showStats;
+    const fmtCost = (v) => v != null ? `$${v.toFixed(4)}` : "–";
+    const fmtMs = (v) => v != null ? `${(v / 1000).toFixed(1)}s` : "–";
+    const tot = (k) => { const v = js.map((j) => j.targetStats?.[k]).filter((x) => x != null); return v.length ? { sum: v.reduce((a, b) => a + b, 0), n: v.length } : null; };
+    const statHead = sc ? "<th>tokens</th><th>latency</th><th>cost</th>" : "";
+    const foot = sc && js.length ? (() => {
+      const c$ = tot("costUsd"), l = tot("latencyMs"), ti = tot("tokensIn"), to = tot("tokensOut");
+      return `<tr class="foot"><td colspan="3">average of ${js.length}</td><td></td><td>${ti ? Math.round(ti.sum / ti.n) : "–"} → ${to ? Math.round(to.sum / to.n) : "–"}</td><td>${l ? fmtMs(l.sum / l.n) : "–"}</td><td>${c$ ? fmtCost(c$.sum / c$.n) : "–"}</td><td></td></tr>`;
+    })() : "";
+    const label = (id) => cellById(id)?.name ?? id;
+    body = `<div style="margin:4px 0">${counts}</div><table class="judge"><tr><th>cell</th><th>model</th><th>label</th><th>conf.</th>${statHead}<th>reason</th></tr>${js.map((j) =>
+      `<tr><td><a href="#" data-goto="${esc(j.target)}">${esc(label(j.target))}</a>${j.sample != null ? ` <span class="muted">run ${j.sample + 1}</span>` : ""}</td><td style="font-family:var(--mono)">${esc(j.targetModel ?? "")}</td><td>${j.label ? `<span class="lbl ${lblClass(j.label)}">${esc(j.label)}</span>` : "error"}</td><td>${j.confidence != null ? j.confidence : ""}</td>${sc
+        ? `<td class="num">${j.targetStats?.tokensIn ?? "–"} → ${j.targetStats?.tokensOut ?? "–"}</td><td class="num">${fmtMs(j.targetStats?.latencyMs)}</td><td class="num">${fmtCost(j.targetStats?.costUsd)}</td>` : ""}<td>${esc(j.reason ?? j.error)}</td></tr>`).join("")}${foot}</table>`;
+  } else if (showDiff) body = `<div class="vnote">output diff: <b>${esc(c.base)}</b> → <b>${esc(c.id)}</b></div>${diffHtml(baseOut.output, r.output, `out:${c.id}`)}`;
+  else {
+    const segs = c.type !== "judge" && r.output != null ? htmlSegments(r.output) : null;
+    const asHtml = outputSegments(c);
+    body = asHtml ? renderSegments(asHtml) : `<div class="outtext">${esc(r.output)}</div>`;
+    if (segs || c.view === "html") {
+      viewBtns = `<span class="seg" role="group" aria-label="Output view">
+        <button data-act="view-text" class="${asHtml == null ? "on" : ""}" title="Show the raw text"><svg class="i sm"><use href="#i-code"/></svg> Text</button>
+        <button data-act="view-html" class="${asHtml != null ? "on" : ""}" title="Render as HTML (sandboxed)"><svg class="i sm"><use href="#i-app-window"/></svg> HTML</button></span>
+        ${asHtml != null ? `<button data-act="view-max" title="Open large" aria-label="Open large"><svg class="i sm"><use href="#i-maximize-2"/></svg></button>` : ""}`;
+    }
+  }
+  const st = r.stats;
+  const stats = st ? `<b>${esc(st.model)}</b><span>${st.tokensIn} → ${st.tokensOut} tok</span><span>${(st.latencyMs / 1000).toFixed(1)}s</span>${st.costUsd != null ? `<span>$${st.costUsd.toFixed(4)}</span>` : ""}<span>${esc(st.stopReason)}</span>` : "";
+  const saved = r.savedId
+    ? `<span class="saved"><svg class="i sm"><use href="#i-check"/></svg> saved ${esc(r.savedId)}${r.note ? ` · “${esc(r.note)}”` : ""}</span>`
+    : r.error ? "" : `<button data-act="save"><svg class="i sm"><use href="#i-save"/></svg> Save run</button>`;
+  const outDiffBtn = c.type === "variant" && baseOut?.output != null && r.output != null
+    ? `<button data-act="outdiff" title="Compare with ${esc(c.base)}'s output"><svg class="i sm"><use href="#i-git-compare"/></svg> ${showDiff ? "Show output" : `Diff vs ${esc(c.base)}`}</button>` : "";
+  const recorded = (r.recorded ? `<span class="tag">recorded</span>` : "")
+    + (c.stale ? `<span class="tag stale" title="The cell changed after this run; run it again to refresh">edited since run</span>` : "");
+  const cont = (c.type === "llm" || c.type === "variant") && !r.error && r.output
+    ? `<button data-act="continue" title="Add this answer as an assistant turn, then a new user turn"><svg class="i sm"><use href="#i-corner-down-right"/></svg> Continue</button>` : "";
+  // Reasoning summary (when the cell asks for thinking) sits above the answer, collapsed by default.
+  const think = r.thinking
+    ? `<details class="thinking" data-cell="${esc(c.id)}" ${S.thinkOpen.has(c.id) ? "open" : ""}><summary><svg class="i sm"><use href="#i-brain"/></svg> Thinking <span class="muted">· ${r.thinking.split(/\s+/).length.toLocaleString()} words</span></summary><div class="thinktext">${esc(r.thinking)}</div></details>`
+    : r.config?.thinking && !r.error ? `<div class="vnote">No thinking returned for this run (the model may have answered without reasoning).</div>` : "";
+  // Several parallel runs: one tab per run; the active tab feeds {{cell:…}}, continue and diffs.
+  const tabs = r.samples?.length > 1 ? `<div class="runtabs" role="tablist">${r.samples.map((sm, i) => {
+    const st = sm.stats;
+    const meta = sm.error ? "error" : `${st?.latencyMs != null ? (st.latencyMs / 1000).toFixed(0) + "s" : ""}${st?.costUsd != null ? ` · $${st.costUsd.toFixed(3)}` : ""}`;
+    return `<button role="tab" aria-selected="${i === r.active}" class="${i === r.active ? "on" : ""}${sm.error ? " bad" : ""}" data-act="sample" data-i="${i}" ${sm.error ? `title="${esc(sm.error)}"` : ""}>Run ${i + 1} <span class="muted">${esc(meta)}</span></button>`;
+  }).join("")}${r.summary ? `<span class="muted runsum">${r.summary.runs} runs${r.summary.errors ? ` (${r.summary.errors} failed)` : ""} · avg ${r.summary.avgLatencyMs != null ? (r.summary.avgLatencyMs / 1000).toFixed(1) + "s" : "–"}${r.summary.totalCostUsd != null ? ` · total $${r.summary.totalCostUsd.toFixed(4)}` : ""}</span>` : ""}</div>` : "";
+  out.innerHTML = `${tabs}${think}${body}<div class="stats">${stats}<span>${new Date(r.ranAt).toLocaleTimeString()}</span><span style="margin-left:auto;display:inline-flex;gap:6px;align-items:center">${recorded}${viewBtns}${outDiffBtn}${cont}${saved}</span></div>`;
+  out.querySelector("details.thinking")?.addEventListener("toggle", (e) => { e.target.open ? S.thinkOpen.add(c.id) : S.thinkOpen.delete(c.id); });
+  out.querySelectorAll(".diff tr.gap").forEach((tr) => tr.onclick = () => { S.vExpand.add(tr.dataset.k); out.dataset.key = ""; updateCell(el, c); });
+  out.querySelectorAll("[data-goto]").forEach((a) => a.onclick = (e) => { e.preventDefault(); select(a.dataset.goto, true); });
+}
+
+// ---------- chips ----------
+
+function renderChips(el, c) {
+  const vb = el.querySelector(".vbase"), tc = el.querySelector(".tracechip");
+  if (vb && c.type === "variant") {
+    // The comparison cell is switchable in place; the arrow jumps to it.
+    const opts = S.nb.cells.filter((x) => x.id !== c.id && (x.type === "llm" || x.type === "variant"));
+    const sig = JSON.stringify([c.base, opts.map((x) => [x.id, x.name])]);
+    if (vb.dataset.sig !== sig) {
+      vb.dataset.sig = sig;
+      vb.innerHTML = `<span class="tag variant basepick">vs <select aria-label="Compared against" title="Compared against">${opts.map((x) =>
+        `<option value="${esc(x.id)}" ${x.id === c.base ? "selected" : ""}>${esc(x.name ?? x.id)}</option>`).join("")}${cellById(c.base) ? "" : `<option selected disabled>${esc(c.base)} (deleted)</option>`}</select>
+        <a href="#" data-goto="${esc(c.base)}" title="Go to the compared cell" aria-label="Go to the compared cell"><svg class="i sm"><use href="#i-corner-down-right"/></svg></a></span>`;
+      vb.querySelector("select").onchange = (e) => api("PATCH", `${nbUrl()}/cells/${c.id}`, { base: e.target.value });
+    }
+  } else if (vb) vb.innerHTML = "";
+  if (tc) tc.innerHTML = c.trace
+    ? `<a class="tag trace" href="${esc(c.trace.url)}" target="_blank" rel="noopener" title="${esc(c.trace.name ?? "")}">${esc(c.trace.env)} trace <svg class="i sm"><use href="#i-external-link"/></svg></a>` : "";
+  el.querySelectorAll(".vbase [data-goto]").forEach((a) => a.onclick = (e) => { e.preventDefault(); select(a.dataset.goto, true); });
+}
+
+/** Small dialog: choose the LLM/variant cell `cur` is compared against. Resolves to an id or null. */
+function pickBase(cur, title) {
+  const opts = S.nb.cells.filter((x) => x.id !== cur.id && (x.type === "llm" || x.type === "variant"));
+  if (!opts.length) { alert("Add another LLM cell to compare against first."); return Promise.resolve(null); }
+  const dlg = $("#goalDlg");
+  dlg.innerHTML = `<header><span class="grow">${esc(title)}</span><button class="btn primary" id="bpOk">Make variant</button><button class="btn" id="bpCancel">Cancel</button></header>
+    <div class="body"><div class="grid"><label for="bpSel">Base cell</label><select id="bpSel">${opts.map((x) =>
+      `<option value="${esc(x.id)}">${esc(x.name ?? x.id)}${x.title ? ` · ${esc(x.title)}` : ""}</option>`).join("")}</select></div>
+    <p class="muted" style="font-size:11px;margin:10px 0 0">${esc(cur.name ?? cur.id)} keeps its own conversation; it is shown as a diff against the base.</p></div>`;
+  dlg.showModal();
+  return new Promise((resolve) => {
+    dlg.querySelector("#bpOk").onclick = () => { dlg.close(); resolve(dlg.querySelector("#bpSel").value); };
+    dlg.querySelector("#bpCancel").onclick = () => { dlg.close(); resolve(null); };
+    dlg.addEventListener("cancel", () => resolve(null), { once: true });
+  });
+}
+
+// ---------- live output ----------
+
+/**
+ * A running cell's output as it streams: thinking, then the text. When the text contains HTML, a preview
+ * re-renders every 2s (each refresh reloads the sandboxed frame) and the raw source tail stays visible below.
+ */
+function renderLive(el, c) {
+  if (!el) return;
+  const out = el.querySelector(".output");
+  if (out.dataset.key !== "live") {
+    out.dataset.key = "live";
+    el._live = { start: c.startedAt ?? Date.now(), lastPreview: 0 };
+    out.innerHTML = `<div class="runtabs lv-tabs" role="tablist" hidden></div><div class="running lv-meta">running ${esc(c.model)}</div>
+      <details class="thinking lv-think" open hidden><summary><svg class="i sm"><use href="#i-brain"/></svg> Thinking</summary><div class="thinktext"></div></details>
+      <div class="lv-preview"></div><pre class="outtext lv-text" hidden></pre>`;
+  }
+  const samples = c.live?.samples ?? [{ text: "", thinking: "" }];
+  const tabsBox = out.querySelector(".lv-tabs");
+  if (samples.length > 1) {
+    const cur = Math.min(S.liveTab.get(c.id) ?? 0, samples.length - 1);
+    tabsBox.hidden = false;
+    tabsBox.innerHTML = samples.map((sm, i) => `<button role="tab" aria-selected="${i === cur}" class="${i === cur ? "on" : ""}" data-live="${i}">Run ${i + 1} <span class="muted">${(sm?.text?.length ?? 0).toLocaleString()} chars</span></button>`).join("");
+    tabsBox.querySelectorAll("[data-live]").forEach((b) => b.onclick = (e) => {
+      e.stopPropagation();
+      S.liveTab.set(c.id, Number(b.dataset.live));
+      el._live.lastPreview = 0; // refresh the preview for the newly shown run
+      renderLive(el, c);
+    });
+  }
+  const lv = samples[Math.min(S.liveTab.get(c.id) ?? 0, samples.length - 1)] ?? { text: "", thinking: "" };
+  const st = el._live;
+  const secs = Math.round((Date.now() - st.start) / 1000);
+  out.querySelector(".lv-meta").textContent = lv.text || lv.thinking
+    ? `streaming ${c.model} · ${lv.text.length.toLocaleString()} chars · ${secs}s`
+    : `running ${c.model} · waiting for the first tokens · ${secs}s`;
+  const think = out.querySelector(".lv-think");
+  if (lv.thinking) { think.hidden = false; follow(think.querySelector(".thinktext"), lv.thinking); }
+  const pre = out.querySelector(".lv-text");
+  pre.hidden = !lv.text;
+  const segs = c.type !== "judge" && c.view !== "text" && lv.text ? htmlSegments(lv.text) : null;
+  if (segs?.some((g) => g.html != null)) {
+    pre.classList.add("tail");
+    follow(pre, lv.text.split("\n").slice(-40).join("\n"));
+    if (Date.now() - st.lastPreview > 2000) {
+      st.lastPreview = Date.now();
+      const box = out.querySelector(".lv-preview");
+      box.style.minHeight = box.offsetHeight + "px"; // keep the page from jumping while the new frame loads
+      box.innerHTML = renderSegments(segs);
+    }
+  } else if (lv.text) {
+    pre.classList.remove("tail");
+    follow(pre, lv.text);
+  }
+}
+
+/** Sets text and keeps the box scrolled to the bottom unless the reader scrolled up. */
+function follow(box, text) {
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  if (box.textContent !== text) box.textContent = text;
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+// ---------- HTML outputs ----------
+
+/**
+ * Splits an output into text and HTML parts: every fenced html block becomes its own frame and the prose
+ * around it stays text. A whole HTML document, or an output that is only markup, is one frame. Null when no HTML.
+ */
+function htmlSegments(text = "") {
+  const t = text.trim();
+  if (/^(<!doctype html|<html[\s>])/i.test(t)) return [{ html: t }];
+  const segs = [];
+  let last = 0;
+  for (const m of text.matchAll(/```html[^\n]*\n([\s\S]*?)(?:```|$)/gi)) {
+    const before = text.slice(last, m.index);
+    if (before.trim()) segs.push({ text: before.trim() });
+    segs.push({ html: m[1] });
+    last = m.index + m[0].length;
+  }
+  if (segs.length) {
+    if (text.slice(last).trim()) segs.push({ text: text.slice(last).trim() });
+    return segs;
+  }
+  if (/^<(div|section|main|article|svg|table|style|body|header|figure|canvas|ul|ol|h[1-6]|p)[\s>]/i.test(t) && /<\/[a-z0-9]+>\s*$/i.test(t)) return [{ html: t }];
+  return null;
+}
+
+/** What the output area shows for a cell: segments to render, or null for raw text. */
+function outputSegments(c) {
+  const out = c.lastRun?.output;
+  if (out == null || c.type === "judge" || c.view === "text") return null;
+  const segs = htmlSegments(out);
+  return c.view === "html" ? segs ?? [{ html: out }] : segs;
+}
+
+function renderSegments(segs, opts) {
+  return segs.map((sg) => sg.html != null ? htmlFrame(sg.html, opts) : `<div class="md segtext">${mdRender(sg.text)}</div>`).join("");
+}
+
+// Model-written HTML runs in an opaque-origin sandbox: scripts work, but it cannot touch this page,
+// read cookies, or make network requests (connect-src 'none'); assets may load from https/data.
+const FRAME_CSP = "default-src 'none'; img-src data: blob: https:; media-src data: blob: https:; font-src data: https:; style-src 'unsafe-inline' https:; script-src 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; connect-src 'none'; form-action 'none'; base-uri 'none'";
+
+let frameSeq = 0;
+function htmlFrame(html, { fill } = {}) {
+  const id = `f${++frameSeq}`;
+  const head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}">`
+    + `<script>(()=>{const s=()=>parent.postMessage({labFrame:"${id}",h:document.documentElement.scrollHeight},"*");addEventListener("load",s);new ResizeObserver(s).observe(document.documentElement)})()<\/script>`;
+  let doc = html;
+  if (/<head[^>]*>/i.test(doc)) doc = doc.replace(/<head[^>]*>/i, (m) => m + head);
+  else if (/^\s*<!doctype[^>]*>/i.test(doc)) doc = doc.replace(/^\s*<!doctype[^>]*>/i, (m) => `${m}<head>${head}</head>`);
+  else doc = `<!doctype html><head>${head}<style>body{margin:8px;font-family:system-ui,sans-serif}</style></head><body>${doc}</body>`;
+  return `<div class="htmlout${fill ? " fill" : ""}"><iframe data-frame="${id}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="HTML output" srcdoc="${esc(doc)}"></iframe></div>`;
+}
+
+window.addEventListener("message", (e) => {
+  const id = e.data?.labFrame;
+  if (!id || typeof e.data.h !== "number") return;
+  const f = document.querySelector(`iframe[data-frame="${id}"]`);
+  // Only the frame we created may size itself, and only until the user resizes the box by hand.
+  if (!f || f.contentWindow !== e.source) return;
+  const box = f.parentElement;
+  if (box.classList.contains("fill") || box.dataset.manual) return;
+  box.style.height = Math.min(Math.max(e.data.h + 2, 60), 600) + "px";
+});
+
+// ---------- diffs ----------
+
+/** Line diff → [[op, oldNo, newNo, text]] with op in "=", "-", "+". Trims shared ends so big prompts stay cheap. */
+function lineDiff(a = "", b = "") {
+  const A = a === "" ? [] : a.split("\n"), B = b === "" ? [] : b.split("\n");
+  let p = 0;
+  while (p < A.length && p < B.length && A[p] === B[p]) p++;
+  let sa = A.length, sb = B.length;
+  while (sa > p && sb > p && A[sa - 1] === B[sb - 1]) { sa--; sb--; }
+  const out = [];
+  for (let i = 0; i < p; i++) out.push(["=", i + 1, i + 1, A[i]]);
+  const mA = A.slice(p, sa), mB = B.slice(p, sb);
+  if (mA.length * mB.length > 4e6) {
+    // Too large for LCS: show the middle as replaced.
+    mA.forEach((t, i) => out.push(["-", p + i + 1, null, t]));
+    mB.forEach((t, j) => out.push(["+", null, p + j + 1, t]));
+  } else {
+    const m = mA.length, n = mB.length;
+    const L = Array.from({ length: m + 1 }, () => new Uint32Array(n + 1));
+    for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) L[i][j] = mA[i] === mB[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    let i = 0, j = 0;
+    while (i < m || j < n) {
+      if (i < m && j < n && mA[i] === mB[j]) { out.push(["=", p + i + 1, p + j + 1, mA[i]]); i++; j++; }
+      else if (i < m && (j >= n || L[i + 1][j] >= L[i][j + 1])) { out.push(["-", p + i + 1, null, mA[i]]); i++; }
+      else { out.push(["+", null, p + j + 1, mB[j]]); j++; }
+    }
+  }
+  for (let k = 0; sa + k < A.length; k++) out.push(["=", sa + k + 1, sb + k + 1, A[sa + k]]);
+  return out;
+}
+
+/** GitHub-style unified diff: changed lines with 3 lines of context; longer unchanged runs collapse into a clickable gap. */
+function diffHtml(a, b, key) {
+  const ops = lineDiff(a, b);
+  const full = S.vExpand.has(key);
+  const keep = new Uint8Array(ops.length);
+  ops.forEach((o, i) => { if (o[0] !== "=") for (let k = Math.max(0, i - 3); k <= Math.min(ops.length - 1, i + 3); k++) keep[k] = 1; });
+  const rows = [];
+  for (let i = 0; i < ops.length; i++) {
+    if (!full && !keep[i]) {
+      let j = i; while (j < ops.length && !keep[j]) j++;
+      rows.push(`<tr class="gap" data-k="${esc(key)}"><td class="n"></td><td class="n"></td><td><svg class="i sm"><use href="#i-chevrons-up-down"/></svg> ${j - i} unchanged line${j - i === 1 ? "" : "s"}</td></tr>`);
+      i = j - 1; continue;
+    }
+    const [op, o, nn, t] = ops[i];
+    rows.push(`<tr class="${op === "+" ? "add" : op === "-" ? "del" : "ctx"}"><td class="n">${o ?? ""}</td><td class="n">${nn ?? ""}</td><td class="t">${esc(t) || " "}</td></tr>`);
+  }
+  return `<div class="diff"><table>${rows.join("")}</table></div>`;
+}
+
+// ---------- variants ----------
+
+/** Pairs variant messages with base messages by id; base messages the variant dropped show as removed in place. */
+function alignVariant(base, v) {
+  const baseIdx = new Map(base.messages.map((m, i) => [m.id, i]));
+  const inVariant = new Set(v.messages.map((m) => m.id));
+  const rows = [];
+  let next = 0;
+  // "Moved" means the order of shared messages changed, not that an insertion shifted positions.
+  const shared = (list, has) => list.filter((m) => has(m.id)).map((m) => m.id);
+  const rankBase = new Map(shared(base.messages, (id) => inVariant.has(id)).map((id, i) => [id, i]));
+  const rankVar = new Map(shared(v.messages, (id) => baseIdx.has(id)).map((id, i) => [id, i]));
+  const flushRemoved = (upTo) => {
+    for (; next < upTo; next++) {
+      const bm = base.messages[next];
+      if (!inVariant.has(bm.id)) rows.push({ kind: "removed", base: bm, at: next });
+    }
+  };
+  v.messages.forEach((m, pos) => {
+    const bi = baseIdx.get(m.id);
+    if (bi === undefined) return rows.push({ kind: "added", msg: m, pos });
+    if (bi >= next) { flushRemoved(bi); next = bi + 1; }
+    const bm = base.messages[bi];
+    rows.push({ kind: bm.content === m.content && bm.role === m.role ? "unchanged" : "modified", msg: m, base: bm, pos, moved: rankBase.get(m.id) !== rankVar.get(m.id) });
+  });
+  flushRemoved(base.messages.length);
+  return rows;
+}
+
+function renderVariant(el, c) {
+  const base = cellById(c.base);
+  const box = el.querySelector(".vmsgs"), note = el.querySelector(".vnote");
+  const sig = JSON.stringify([c.messages, base?.messages, base?.model, base?.effort, c.model, c.effort, [...S.vEdit], [...S.vExpand]]);
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  if (!base) {
+    note.textContent = `Base ${c.base} was deleted; showing this cell's messages as is.`;
+  }
+  const rows = base ? alignVariant(base, c) : c.messages.map((m, pos) => ({ kind: "added", msg: m, pos }));
+  const counts = rows.reduce((a, r) => (a[r.kind] = (a[r.kind] ?? 0) + 1, a), {});
+  if (base) {
+    const cfg = ["model", "effort"].filter((k) => (base[k] ?? "") !== (c[k] ?? "")).map((k) => `${k}: <b>${esc(base[k] || "default")}</b> → <b>${esc(c[k] || "default")}</b>`);
+    note.innerHTML = [...cfg, ...["modified", "added", "removed", "unchanged"].filter((k) => counts[k]).map((k) => `${counts[k]} ${k}`)].join(" · ")
+      || "Identical to base. Edit a message to start the variant.";
+  }
+  const nodes = rows.map((r) => {
+    const m = r.msg ?? r.base;
+    const key = `${c.id}:${m.id}`;
+    if (r.msg && S.vEdit.has(key)) {
+      // Edit mode reuses one editor element per message so typing keeps focus across renders.
+      let ed = S.vEditors.get(key);
+      if (!ed) {
+        ed = document.createElement("div");
+        ed.className = "vrow";
+        ed.dataset.key = key;
+        const row = buildMsg(c.id, r.msg);
+        row.className = "msg";
+        row.querySelector(".mtools").insertAdjacentHTML("afterbegin", `<button data-vdone="${esc(m.id)}" title="Done editing" aria-label="Done editing"><svg class="i sm"><use href="#i-check"/></svg></button>`);
+        ed.appendChild(row);
+        S.vEditors.set(key, ed);
+      }
+      const row = ed.querySelector(".msg");
+      row.className = `msg role-${r.msg.role}`;
+      row.querySelector(".pos").textContent = `${r.pos + 1}`;
+      setVal(row.querySelector("select"), r.msg.role);
+      setVal(row.querySelector("textarea"), r.msg.content);
+      return ed;
+    }
+    const div = document.createElement("div");
+    div.className = "vrow";
+    div.dataset.key = key;
+    const role = r.kind === "modified" && r.base.role !== r.msg.role ? `${r.base.role} → ${r.msg.role}` : m.role;
+    const pos = r.pos !== undefined ? r.pos + 1 : "–";
+    const btns = r.kind === "removed"
+      ? `<button data-vrestore="${esc(m.id)}" data-at="${r.at + 1}" title="Restore from base" aria-label="Restore"><svg class="i sm"><use href="#i-undo-2"/></svg></button>`
+      : `<button data-vedit="${esc(m.id)}" title="Edit" aria-label="Edit"><svg class="i sm"><use href="#i-pencil"/></svg></button>`;
+    const expand = r.kind === "unchanged" ? `<button data-vexpand="${esc(key)}" title="${S.vExpand.has(key) ? "Collapse" : "Show"}" aria-label="Toggle"><svg class="i sm"><use href="#i-chevrons-up-down"/></svg></button>` : "";
+    let bodyHtml = "";
+    if (r.kind === "modified") bodyHtml = diffHtml(r.base.content, r.msg.content, key);
+    else if (r.kind === "added") bodyHtml = diffHtml("", r.msg.content, key).replace(/<tr class="gap"[^]*?<\/tr>/g, "");
+    else if (r.kind === "removed") bodyHtml = diffHtml(r.base.content, "", key).replace(/<tr class="gap"[^]*?<\/tr>/g, "");
+    else if (S.vExpand.has(key)) bodyHtml = `<div class="plain">${esc(m.content)}</div>`;
+    div.innerHTML = `<div class="vhead"><span class="n">${pos}</span><span class="role" style="color:var(--${m.role === "system" ? "muted" : m.role === "user" ? "in" : "out"})">${esc(role)}</span>
+      <span class="st ${r.kind}">${r.kind}${r.moved ? " · moved" : ""}</span>${r.kind === "unchanged" ? `<span class="muted">${m.content.length.toLocaleString()} chars</span>` : ""}
+      <span class="spacer"></span>${expand}${btns}</div>${bodyHtml}`;
+    return div;
+  });
+  const keepIds = new Set(nodes);
+  for (const child of [...box.children]) if (!keepIds.has(child)) child.remove();
+  let prev = null;
+  for (const n of nodes) {
+    const want = prev ? prev.nextSibling : box.firstChild;
+    if (n !== want) box.insertBefore(n, want);
+    prev = n;
+  }
+  for (const [k, ed] of S.vEditors) if (!S.vEdit.has(k)) S.vEditors.delete(k);
+  box.querySelectorAll("textarea").forEach(autosize);
+}
+
+function wireVariant(el, cid) {
+  el.addEventListener("click", async (e) => {
+    const t = e.target.closest("[data-vedit],[data-vdone],[data-vexpand],[data-vrestore],tr.gap");
+    if (!t) return;
+    e.stopPropagation();
+    const c = cellById(cid);
+    if (t.matches("tr.gap")) S.vExpand.add(t.dataset.k);
+    else if (t.dataset.vedit) S.vEdit.add(`${cid}:${t.dataset.vedit}`);
+    else if (t.dataset.vdone) { await flushEdits(); S.vEdit.delete(`${cid}:${t.dataset.vdone}`); }
+    else if (t.dataset.vexpand) S.vExpand.has(t.dataset.vexpand) ? S.vExpand.delete(t.dataset.vexpand) : S.vExpand.add(t.dataset.vexpand);
+    else if (t.dataset.vrestore) {
+      const bm = cellById(c.base)?.messages.find((m) => m.id === t.dataset.vrestore);
+      if (bm) await api("POST", `${nbUrl()}/cells/${cid}/messages`, { role: bm.role, content: bm.content, at: t.dataset.at });
+      return;
+    }
+    S.els.get(cid).querySelector(".output").dataset.key = "";
+    updateCell(S.els.get(cid), c);
+    if (t.dataset.vedit) S.vEditors.get(`${cid}:${t.dataset.vedit}`)?.querySelector("textarea")?.focus();
+  }, true);
+}
+
+// ---------- notebooks ----------
+
+async function onNbDeleted(name) {
+  if (S.nb?.name !== name) return;
+  const meta = await api("GET", "/api/meta");
+  $("#nbsel").innerHTML = meta.notebooks.map((n) => `<option>${esc(n.name)}</option>`).join("");
+  openNb(meta.notebooks[0].name);
+}
+
+$("#delnb").onclick = async () => {
+  const name = S.nb.name;
+  if (!confirm(`Delete notebook "${name}"? It moves to trash/ along with its saved runs.`)) return;
+  await api("DELETE", `/api/nb/${encodeURIComponent(name)}`);
+  onNbDeleted(name);
+};
+
+// ---------- warehouse import ----------
+
+$("#tb-import").onclick = () => {
+  const dlg = $("#importDlg");
+  dlg.innerHTML = `<header><span class="grow">Import from a warehouse trace</span><button class="btn" id="imClose">Close</button></header>
+    <div class="body">
+      <div class="form">
+        <input id="imRef" placeholder="a warehouse trace URL or a trace id" spellcheck="false">
+        <select id="imEnv" title="Environment (taken from the URL when you paste one)">${["staging", "dev", "prod-us", "prod-eu", "prod-au", "prod-sg"].map((e) => `<option>${e}</option>`).join("")}</select>
+        <button class="btn" id="imFind">Find LLM spans</button>
+      </div>
+      <div id="imOut"></div>
+    </div>`;
+  dlg.showModal();
+  dlg.querySelector("#imClose").onclick = () => dlg.close();
+  const find = async () => {
+    const out = dlg.querySelector("#imOut");
+    out.innerHTML = `<div class="running" style="margin-top:8px">Loading trace</div>`;
+    try {
+      const t = await api("POST", "/api/trace/spans", { ref: dlg.querySelector("#imRef").value.trim(), env: dlg.querySelector("#imEnv").value }, { quiet: true });
+      dlg.querySelector("#imEnv").value = t.env;
+      if (!t.spans.length) { out.innerHTML = `<div class="err">No LLM spans with messages in this trace.</div>`; return; }
+      let chosen = t.spanId && t.spans.some((s) => s.id === t.spanId) ? t.spanId : t.spans.at(-1).id;
+      out.innerHTML = `<table class="spans"><tr><th>span</th><th>model</th><th>msgs</th><th>tokens</th><th>time</th></tr>${t.spans.map((s) =>
+        `<tr data-span="${esc(s.id)}"><td>${esc(s.name)}<div class="muted" style="font:11px var(--mono)">${esc(s.id)}</div></td><td style="font-family:var(--mono)">${esc(s.model ?? "")}</td><td>${s.messages}</td><td>${s.tokensIn ?? "?"} → ${s.tokensOut ?? "?"}</td><td>${s.timestamp ? new Date(s.timestamp).toLocaleTimeString() : ""}</td></tr>`).join("")}</table>
+        <div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn primary" id="imGo">Import as LLM cell</button></div>`;
+      const mark = () => out.querySelectorAll("tr[data-span]").forEach((tr) => tr.classList.toggle("on", tr.dataset.span === chosen));
+      mark();
+      out.querySelectorAll("tr[data-span]").forEach((tr) => tr.onclick = () => { chosen = tr.dataset.span; mark(); });
+      out.querySelector("#imGo").onclick = async () => {
+        try {
+          const { cell } = await api("POST", `${nbUrl()}/import-trace`, { ref: t.traceId, env: t.env, spanId: chosen, after: S.sel }, { quiet: true });
+          dlg.close();
+          if (!cellById(cell.id)) { S.nb.cells.splice(S.nb.cells.findIndex((x) => x.id === S.sel) + 1, 0, cell); render(); }
+          select(cell.id, true);
+        } catch (e) { out.insertAdjacentHTML("beforeend", `<div class="err">${esc(e.message)}</div>`); }
+      };
+    } catch (e) { out.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  };
+  dlg.querySelector("#imFind").onclick = find;
+  dlg.querySelector("#imRef").addEventListener("keydown", (e) => { if (e.key === "Enter") find(); });
+  dlg.querySelector("#imRef").focus();
+};
+
+// ---------- conversation messages ----------
+
+function renderMsgs(el, c) {
+  const box = el.querySelector(".msgs");
+  const ids = new Set(c.messages.map((m) => m.id));
+  for (const row of [...box.children]) if (!ids.has(row.dataset.mid)) row.remove();
+  let prev = null;
+  c.messages.forEach((m, i) => {
+    let row = box.querySelector(`[data-mid="${m.id}"]`);
+    if (!row) row = buildMsg(c.id, m);
+    const want = prev ? prev.nextSibling : box.firstChild;
+    if (row !== want) box.insertBefore(row, want);
+    row.className = `msg role-${m.role}`;
+    row.querySelector(".pos").textContent = `${i + 1}`;
+    setVal(row.querySelector("select"), m.role);
+    setVal(row.querySelector("textarea"), m.content);
+    prev = row;
+  });
+  const last = c.messages.filter((m) => m.content.trim()).at(-1);
+  el.querySelector(".hint").textContent = !c.messages.some((m) => m.role === "user")
+    ? "Needs at least one user message."
+    : last?.role === "assistant" ? "Ends on an assistant turn: current models reject that (no prefill). Add a user turn." : "";
+}
+
+function buildMsg(cid, m) {
+  const row = document.createElement("div");
+  row.dataset.mid = m.id;
+  row.innerHTML = `<div class="msghead">
+      <span class="grip" draggable="true" title="Drag to reorder"><svg class="i sm"><use href="#i-grip-vertical"/></svg></span>
+      <span class="pos"></span>
+      <select aria-label="Role"><option>system</option><option>user</option><option>assistant</option></select>
+      <span class="spacer"></span>
+      <span class="mtools">
+        <button data-mact="up" title="Move up" aria-label="Move message up"><svg class="i sm"><use href="#i-arrow-up"/></svg></button>
+        <button data-mact="down" title="Move down" aria-label="Move message down"><svg class="i sm"><use href="#i-arrow-down"/></svg></button>
+        <button data-mact="del" title="Remove message" aria-label="Remove message"><svg class="i sm"><use href="#i-x"/></svg></button>
+      </span></div>
+    <textarea rows="1" spellcheck="false" placeholder="{{cell:c1}} inserts c1's latest output"></textarea>`;
+  const ta = row.querySelector("textarea"), sel = row.querySelector("select");
+  ta.addEventListener("input", () => { autosize(ta); queueMsgEdit(cid, m.id, { content: ta.value }); });
+  sel.addEventListener("change", () => { row.className = `msg role-${sel.value}`; queueMsgEdit(cid, m.id, { role: sel.value }, 0); });
+  ta.addEventListener("focus", () => { S.editing = cid; S.els.get(cid)?.classList.add("editing"); });
+  ta.addEventListener("blur", () => { S.editing = null; S.els.get(cid)?.classList.remove("editing"); });
+  return row;
+}
+
+const cellById = (id) => S.nb.cells.find((x) => x.id === id);
+
+function queueMsgEdit(cid, mid, patch, delay = 400) {
+  const m = cellById(cid)?.messages.find((x) => x.id === mid);
+  if (m) Object.assign(m, patch);
+  queue(`${cid}:${mid}:${Object.keys(patch)[0]}`, () => api("PATCH", `${nbUrl()}/cells/${cid}/messages/${mid}`, patch), delay);
+}
+
+async function addMsg(cid, role) {
+  await flushEdits();
+  const m = await api("POST", `${nbUrl()}/cells/${cid}/messages`, { role });
+  const c = cellById(cid);
+  if (!c.messages.find((x) => x.id === m.id)) c.messages.push(m);
+  if (c.type === "variant") S.vEdit.add(`${cid}:${m.id}`);
+  render();
+  S.els.get(cid)?.querySelector(`[data-mid="${m.id}"] textarea`)?.focus();
+}
+
+async function msgAct(cid, mid, act) {
+  await flushEdits();
+  const c = cellById(cid);
+  const i = c.messages.findIndex((x) => x.id === mid);
+  if (act === "del") {
+    c.messages.splice(i, 1); render();
+    return api("DELETE", `${nbUrl()}/cells/${cid}/messages/${mid}?origin=${ME}`);
+  }
+  const to = act === "up" ? i : i + 2; // 1-based target position
+  if (to < 1 || to > c.messages.length) return;
+  return moveMsg(cid, mid, to);
+}
+
+function moveMsg(cid, mid, to) {
+  const c = cellById(cid);
+  const i = c.messages.findIndex((x) => x.id === mid);
+  const [m] = c.messages.splice(i, 1);
+  c.messages.splice(to - 1, 0, m);
+  render();
+  return api("POST", `${nbUrl()}/cells/${cid}/messages/${mid}/move`, { to });
+}
+
+function wireDrag(el, cid) {
+  const box = el.querySelector(".msgs");
+  let dragging = null;
+  box.addEventListener("dragstart", (e) => {
+    const row = e.target.closest(".msg");
+    if (!row || !e.target.closest(".grip")) return e.preventDefault();
+    dragging = row.dataset.mid;
+    row.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", dragging);
+    e.dataTransfer.setDragImage(row, 20, 14);
+  });
+  box.addEventListener("dragover", (e) => {
+    if (!dragging) return;
+    e.preventDefault();
+    const row = e.target.closest(".msg");
+    box.querySelectorAll(".drop-before,.drop-after").forEach((r) => r.classList.remove("drop-before", "drop-after"));
+    if (!row || row.dataset.mid === dragging) return;
+    const r = row.getBoundingClientRect();
+    row.classList.add(e.clientY < r.top + r.height / 2 ? "drop-before" : "drop-after");
+  });
+  box.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    const target = box.querySelector(".drop-before,.drop-after");
+    const after = target?.classList.contains("drop-after");
+    const mid = dragging;
+    cleanup();
+    if (!target || !mid) return;
+    await flushEdits();
+    const msgs = cellById(cid).messages;
+    const from = msgs.findIndex((m) => m.id === mid);
+    let to = msgs.findIndex((m) => m.id === target.dataset.mid) + (after ? 1 : 0);
+    if (from < to) to -= 1;
+    if (to !== from) moveMsg(cid, mid, to + 1);
+  });
+  const cleanup = () => {
+    dragging = null;
+    box.querySelectorAll(".dragging,.drop-before,.drop-after").forEach((r) => r.classList.remove("dragging", "drop-before", "drop-after"));
+  };
+  box.addEventListener("dragend", cleanup);
+}
+
+// Grows with content up to --max-box, then scrolls. A box the user resized by hand keeps its size.
+function autosize(t) {
+  if (t.tagName !== "TEXTAREA" || t.dataset.manual) return;
+  t.style.height = "auto";
+  t.style.height = Math.min(t.scrollHeight + 2, 360) + "px";
+}
+let resizing = null;
+document.addEventListener("pointerdown", (e) => {
+  const t = e.target.closest?.("textarea, .outtext, .diff, .plain, .htmlout, .thinktext");
+  resizing = t ? { t, h: t.offsetHeight } : null;
+});
+document.addEventListener("pointerup", () => {
+  if (resizing && resizing.t.offsetHeight !== resizing.h) {
+    resizing.t.dataset.manual = "1";
+    resizing.t.style.maxHeight = "none";
+  }
+  resizing = null;
+});
+
+function mdRender(src = "") {
+  const inline = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\*([^*]+)\*/g, "<i>$1</i>");
+  return src.split(/\n{2,}/).map((block) => {
+    const h = block.match(/^(#{1,3})\s+(.*)/);
+    if (h) return `<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`;
+    if (/^\s*[-*] /.test(block)) return `<ul>${block.split("\n").map((l) => `<li>${inline(l.replace(/^\s*[-*] /, ""))}</li>`).join("")}</ul>`;
+    return block.trim() ? `<p>${inline(block).replace(/\n/g, "<br>")}</p>` : "";
+  }).join("");
+}
+
+// ---------- edits / actions ----------
+
+// Debounced writes, keyed so repeated keystrokes in one field collapse into one request.
+const pending = new Map();
+function queue(key, fn, delay) {
+  clearTimeout(pending.get(key)?.t);
+  const entry = { fn, t: setTimeout(() => { pending.delete(key); fn(); }, delay) };
+  pending.set(key, entry);
+}
+
+function queueEdit(id, f, inp, delay = 400) {
+  const local = cellById(id);
+  const value = inp.type === "checkbox" ? inp.checked : inp.value;
+  if (local) local[f] = value;
+  queue(`${id}:${f}`, () => api("PATCH", `${nbUrl()}/cells/${id}`, { [f]: value }), delay);
+}
+
+async function flushEdits() {
+  // Pending debounced edits must land before a run (or a reorder) reads the cell.
+  const fns = [...pending.values()];
+  for (const e of fns) clearTimeout(e.t);
+  pending.clear();
+  await Promise.all(fns.map((e) => e.fn()));
+}
+
+function select(id, scroll) {
+  if (!id) return;
+  S.sel = id;
+  for (const [cid, el] of S.els) el.classList.toggle("sel", cid === id);
+  syncCellType();
+  if (scroll) S.els.get(id)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  if ($("#hist").classList.contains("open") && $("#histSel").checked) loadHistory();
+}
+
+async function runCells(ids) {
+  if (S.sel) await flushEdits();
+  api("POST", `${nbUrl()}/run`, { ids });
+}
+
+async function addCell(type) {
+  const c = await api("POST", `${nbUrl()}/cells`, { type, after: S.sel });
+  S.nb.cells.splice(S.nb.cells.findIndex((x) => x.id === S.sel) + 1, 0, c);
+  render(); select(c.id, true);
+  const el = S.els.get(c.id);
+  focusCell(el);
+}
+
+function focusCell(el) {
+  if (el.dataset.type === "markdown") return editMd(el);
+  (el.querySelector(".role-user textarea") ?? el.querySelector("textarea"))?.focus();
+}
+
+async function doAct(act, id, srcEl) {
+  select(id, false);
+  const c = S.nb.cells.find((x) => x.id === id);
+  if (act === "run") {
+    if (c.type === "markdown") { document.activeElement?.blur(); return; }
+    return runCells([id]);
+  }
+  if (act === "save") {
+    const note = prompt("Note for this run (optional)", "");
+    if (note === null) return;
+    return api("POST", `${nbUrl()}/cells/${id}/save`, { note });
+  }
+  if (act === "up" || act === "down") return api("POST", `${nbUrl()}/cells/${id}/move`, { dir: act });
+  if (act === "del") { if (confirm(`Delete cell ${id}?`)) return api("DELETE", `${nbUrl()}/cells/${id}?origin=${ME}`); return; }
+  if (act === "hist") { $("#histSel").checked = true; $("#hist").classList.add("open"); $("#tb-hist").classList.add("on"); return loadHistory(); }
+  if (act === "clear") return api("POST", `${nbUrl()}/clear`, { ids: [id] });
+  if (act === "sample") return api("POST", `${nbUrl()}/cells/${id}/sample`, { index: Number(srcEl.dataset.i) });
+  if (act === "view-text" || act === "view-html") return api("PATCH", `${nbUrl()}/cells/${id}`, { view: act.slice(5) });
+  if (act === "view-max") {
+    const segs = outputSegments(c) ?? [];
+    const dlg = $("#htmlDlg");
+    // One frame fills the dialog; several stack in a scrolling column.
+    const one = segs.length === 1 && segs[0].html != null;
+    dlg.innerHTML = `<header><span class="grow">${esc(c.name ?? c.id)} output</span><button class="btn" id="hClose">Close</button></header>${one ? renderSegments(segs, { fill: true }) : `<div class="body bigsegs">${renderSegments(segs)}</div>`}`;
+    dlg.showModal();
+    dlg.querySelector("#hClose").onclick = () => dlg.close();
+    return;
+  }
+  if (act === "rename") {
+    const name = prompt(`Name for ${id} (letters, digits, - or _; empty clears). References to the old name are updated.`, c.name ?? "");
+    if (name === null) return;
+    return api("PATCH", `${nbUrl()}/cells/${id}`, { name });
+  }
+  if (act === "variant") {
+    await flushEdits();
+    const v = await api("POST", `${nbUrl()}/cells`, { type: "variant", base: id, after: id });
+    if (!cellById(v.id)) { S.nb.cells.splice(S.nb.cells.findIndex((x) => x.id === id) + 1, 0, v); render(); }
+    return select(v.id, true);
+  }
+  if (act === "reset") {
+    if (!confirm(`Reset ${id} to match ${c.base}? Your variant edits are discarded.`)) return;
+    return api("POST", `${nbUrl()}/cells/${id}/reset`, {});
+  }
+  if (act === "outdiff") {
+    S.outDiff.has(id) ? S.outDiff.delete(id) : S.outDiff.add(id);
+    return updateCell(S.els.get(id), c);
+  }
+  if (act === "continue") {
+    await flushEdits();
+    const updated = await api("POST", `${nbUrl()}/cells/${id}/continue`, {});
+    S.nb.cells[S.nb.cells.findIndex((x) => x.id === id)] = updated;
+    if (updated.type === "variant") S.vEdit.add(`${id}:${updated.messages.at(-1).id}`);
+    render();
+    S.els.get(id)?.querySelector(".msg:last-child textarea")?.focus();
+  }
+}
+
+$("#tb-add").onclick = () => addCell("llm");
+$("#celltype").onchange = async (e) => {
+  if (!S.sel) return;
+  const cur = cellById(S.sel);
+  const to = e.target.value;
+  if (to === "variant") {
+    e.target.value = cur.type;
+    if (cur.type !== "llm") return alert("Only an LLM cell can become a variant. Make it an LLM cell first.");
+    const base = await pickBase(cur, "Compare this cell against");
+    if (!base) return;
+    return api("PATCH", `${nbUrl()}/cells/${cur.id}`, { type: "variant", base });
+  }
+  // Leaving a conversation type keeps only the user text; make that an explicit choice.
+  if ((cur.type === "llm" || cur.type === "variant") && to !== "llm"
+    && !confirm(`Change ${cur.name ?? cur.id} to ${to}? Its ${cur.messages.length} messages and output are replaced by the user text only. Saved runs stay in history and can be restored after switching back.`)) {
+    e.target.value = cur.type;
+    return;
+  }
+  const c = await api("PATCH", `${nbUrl()}/cells/${S.sel}`, { type: e.target.value });
+  S.nb.cells[S.nb.cells.findIndex((x) => x.id === c.id)] = c;
+  render();
+};
+$("#tb-up").onclick = () => S.sel && doAct("up", S.sel);
+$("#tb-down").onclick = () => S.sel && doAct("down", S.sel);
+$("#tb-run").onclick = () => S.sel && doAct("run", S.sel);
+$("#tb-runall").onclick = () => runCells("all");
+$("#tb-clearall").onclick = () => { if (confirm("Clear every output in this notebook? Saved runs are kept.")) api("POST", `${nbUrl()}/clear`, { ids: "all" }); };
+$("#tb-save").onclick = () => S.sel && doAct("save", S.sel);
+$("#tb-hist").onclick = () => { $("#tb-hist").classList.toggle("on", $("#hist").classList.toggle("open")); loadHistory(); };
+$("#histSel").onchange = loadHistory;
+document.addEventListener("click", (e) => { const t = e.target.closest("[data-add]"); if (t) { S.sel = S.nb.cells.at(-1)?.id; addCell(t.dataset.add); } });
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.shiftKey && S.sel) {
+    e.preventDefault();
+    doAct("run", S.sel);
+    const i = S.nb.cells.findIndex((c) => c.id === S.sel);
+    if (S.nb.cells[i + 1]) select(S.nb.cells[i + 1].id, true);
+  } else if ((e.metaKey || e.ctrlKey) && e.key === "s") {
+    e.preventDefault();
+    if (S.sel) doAct("save", S.sel);
+  } else if (!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && S.sel && !$("#runDlg").open) {
+    const i = S.nb.cells.findIndex((c) => c.id === S.sel);
+    if (e.key === "ArrowDown" || e.key === "j") select(S.nb.cells[i + 1]?.id, true);
+    if (e.key === "ArrowUp" || e.key === "k") select(S.nb.cells[i - 1]?.id, true);
+    if (e.key === "b") addCell("llm");
+    if (e.key === "m") addCell("markdown");
+    if (e.key === "Enter") { e.preventDefault(); focusCell(S.els.get(S.sel)); }
+  } else if (e.key === "Escape") document.activeElement?.blur();
+});
+
+// ---------- history ----------
+
+async function loadHistory() {
+  const onlySel = $("#histSel").checked && S.sel;
+  const runs = await api("GET", `${nbUrl()}/runs${onlySel ? `?cell=${S.sel}` : ""}`);
+  $("#histTitle").textContent = `Saved runs${onlySel ? ` · ${S.sel}` : ""} (${runs.length})`;
+  $("#histList").innerHTML = runs.map((r) => {
+    const counts = r.counts ? Object.entries(r.counts).map(([k, v]) => `<span class="lbl ${lblClass(k)}">${esc(k)} ${v}</span>`).join(" ") : "";
+    return `<div class="run" data-run="${esc(r.id)}">
+      <div class="t"><span>${esc(r.cellId)} ${esc(r.title || "")}</span><span class="m">${new Date(r.ranAt).toLocaleString()}</span></div>
+      ${r.note ? `<div>“${esc(r.note)}”</div>` : ""}
+      <div class="m">${esc(r.model)} · ${r.stats ? `${r.stats.tokensIn}→${r.stats.tokensOut} tok · ${(r.stats.latencyMs / 1000).toFixed(1)}s${r.stats.costUsd != null ? ` · $${r.stats.costUsd.toFixed(4)}` : ""}` : ""} ${counts}</div>
+    </div>`;
+  }).join("") || `<div class="run m">No saved runs yet. Save one from a cell's output.</div>`;
+  $("#histList").querySelectorAll("[data-run]").forEach((el) => el.onclick = () => openRun(el.dataset.run));
+}
+
+async function openRun(id) {
+  const r = await api("GET", `${nbUrl()}/runs/${id}`);
+  const cfg = r.config ?? {};
+  const st = r.stats ?? {};
+  const dlg = $("#runDlg");
+  dlg.innerHTML = `<header><span class="grow">${esc(r.cellId)} ${esc(r.title || "")} · ${new Date(r.ranAt).toLocaleString()}</span>
+      <button class="btn" id="delrun" title="Delete this saved run (moved to trash/)"><svg class="i sm"><use href="#i-trash-2"/></svg> Delete</button>
+      <button class="btn primary" id="restore">Restore into ${esc(r.cellId)}</button><button class="btn" id="close">Close</button></header>
+    <div class="body">
+      ${r.note ? `<h4>note</h4><div>${esc(r.note)}</div>` : ""}
+      <h4>stats</h4><div>${esc(st.model)} · effort ${esc(cfg.effort || "default")} · ${st.tokensIn} → ${st.tokensOut} tok · ${(st.latencyMs / 1000).toFixed(1)}s${st.costUsd != null ? ` · $${st.costUsd.toFixed(4)}` : ""} · ${esc(st.stopReason)}</div>
+      ${r.cellType === "judge"
+        ? `<h4>rubric</h4><pre>${esc(r.renderedPrompt ?? cfg.prompt)}</pre>`
+        : (r.renderedMessages ?? [...(cfg.system ? [{ role: "system", content: r.renderedSystem ?? cfg.system }] : []), { role: "user", content: r.renderedPrompt ?? cfg.prompt }])
+            .map((m, i) => `<h4>${i + 1}. ${esc(m.role)}</h4><pre class="role-${esc(m.role)}">${esc(m.content)}</pre>`).join("")}
+      ${r.cellType === "judge" ? `<h4>labels</h4><div>${(cfg.labels ?? []).map(esc).join(", ")}</div>
+        <h4>judgments</h4><table class="judge"><tr><th>cell</th><th>label</th><th>reason</th></tr>${(r.judgments ?? []).map((j) => `<tr><td>${esc(j.target)}</td><td><span class="lbl ${lblClass(j.label)}">${esc(j.label)}</span></td><td>${esc(j.reason)}</td></tr>`).join("")}</table>
+        ${Object.entries(r.targets ?? {}).map(([tid, t]) => `<h4>judged output · ${esc(tid)}</h4><pre>${esc(t?.output)}</pre>`).join("")}`
+        : `${r.thinking ? `<h4>thinking</h4><pre>${esc(r.thinking)}</pre>` : ""}<h4>output${r.samples?.length > 1 ? ` (run ${r.active + 1} of ${r.samples.length}, the one in use)` : ""}</h4>${!r.error && htmlSegments(r.output ?? "") ? renderSegments(htmlSegments(r.output)) + "<h4>output source</h4>" : ""}<pre>${esc(r.error ?? r.output)}</pre>
+          ${(r.samples ?? []).map((sm, i) => i === r.active ? "" : `<details><summary>run ${i + 1}${sm.stats ? ` · ${(sm.stats.latencyMs / 1000).toFixed(1)}s${sm.stats.costUsd != null ? ` · $${sm.stats.costUsd.toFixed(4)}` : ""}` : ""}${sm.error ? " · error" : ""}</summary><pre>${esc(sm.error ?? sm.output)}</pre></details>`).join("")}`}
+    </div>`;
+  dlg.showModal();
+  dlg.querySelector("#close").onclick = () => dlg.close();
+  dlg.querySelector("#delrun").onclick = async () => {
+    if (!confirm(`Delete saved run ${r.id}? It moves to trash/.`)) return;
+    await api("DELETE", `${nbUrl()}/runs/${r.id}`);
+    dlg.close();
+    loadHistory();
+  };
+  dlg.querySelector("#restore").onclick = async () => {
+    if (!S.nb.cells.find((c) => c.id === r.cellId)) return alert(`Cell ${r.cellId} no longer exists`);
+    await api("POST", `${nbUrl()}/cells/${r.cellId}/restore`, { runId: r.id });
+    dlg.close(); select(r.cellId, true);
+  };
+}
+
+boot();
+</script>
+</body>
+</html>

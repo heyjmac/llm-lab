@@ -1,0 +1,17 @@
+{
+  "name": "llm-lab",
+  "description": "A notebook for testing LLM prompts, driven from the browser or the lab CLI",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "lab": "./lab.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.11.0",
+    "lucide-static": "^1.76.0",
+    "openai": "^7.61.0"
+  }
+}

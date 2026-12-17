@@ -1,0 +1,7 @@
+node_modules/
+server.log
+# Personal experiments, saved runs and trash; they can hold imported trace data.
+notebooks/
+runs/
+trash/
+.DS_Store
